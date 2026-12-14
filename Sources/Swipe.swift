@@ -72,7 +72,8 @@ struct SwipeBindings {
 
 struct SpaceLayout {
     let current: Int
-    let count: Int
+    let identifiers: [NSNumber]
+    var count: Int { identifiers.count }
 
     init?(monitors: [[String:Any]], display: String, isMain: Bool) {
         let matching = monitors.filter {
@@ -86,13 +87,15 @@ struct SpaceLayout {
         let ids = spaces.compactMap { $0["ManagedSpaceID"] as? NSNumber }
         guard ids.count == spaces.count, Set(ids).count == ids.count,
               let index = ids.firstIndex(of:id) else { return nil }
-        count = ids.count
+        identifiers = ids
         current = index
     }
 
-    func neighbor(_ action: SwipeAction) -> Int? {
-        guard action == .next || action == .previous else { return nil }
-        let index = current + (action == .next ? 1 : -1)
-        return (0..<count).contains(index) ? index : nil
+    func neighbor(_ action: SwipeAction, selected: Int? = nil, lastSelection: Int? = nil) -> Int? {
+        guard count > 1, action == .next || action == .previous else { return nil }
+        if count == 2 { return action == .next ? 1 : 0 }
+        let active = selected ?? lastSelection ?? current
+        guard identifiers.indices.contains(active) else { return nil }
+        return min(count - 1, max(0,active + (action == .next ? 1 : -1)))
     }
 }

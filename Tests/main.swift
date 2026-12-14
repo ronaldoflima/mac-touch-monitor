@@ -184,6 +184,12 @@ func swipeTests() {
     ]
     let layout = SpaceLayout(monitors:monitors,display:"EXTERNAL",isMain:false)
     check(layout?.neighbor(.previous) == 0 && layout?.neighbor(.next) == 2,"target display spaces")
+    check(layout?.neighbor(.previous,selected:2,lastSelection:0) == 1,"live selection wins over cached state")
+    check(layout?.neighbor(.next,lastSelection:0) == 1,"last selection wins over stale preferences")
+    check(layout?.neighbor(.next,selected:2) == 2,"no wrap at final space")
+    let pair = SpaceLayout(monitors:[["Display Identifier":"external","Current Space":["ManagedSpaceID":11],
+        "Spaces":[["ManagedSpaceID":11],["ManagedSpaceID":22]]]],display:"external",isMain:false)
+    check(pair?.neighbor(.previous) == 0 && pair?.neighbor(.next) == 1,"two spaces ignore stale active index")
     let single = SpaceLayout(monitors:monitors,display:"primary",isMain:true)
     check(single?.count == 1 && single?.neighbor(.next) == nil && single?.neighbor(.previous) == nil,"no adjacent space")
     check(SpaceLayout(monitors:monitors,display:"missing",isMain:false) == nil,"never default to another display")

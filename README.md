@@ -65,7 +65,7 @@ Use **Swipes** to reassign each cell, choose **Off**, or restore these defaults.
 
 Directional swipes do not send keyboard shortcuts or change system bindings. The app opens the macOS Mission Control application through NSWorkspace. App Exposé and Show Desktop rely on its undocumented launch arguments. For Space navigation, the app reads the display layout from the system Spaces preferences and presses the adjacent thumbnail through Accessibility. Mission Control may appear briefly. These system details can change across macOS versions. If the app cannot identify the target, check the panel and select the Space manually.
 
-Space navigation requires an adjacent Space on the touched display. It stops at the first and last Space. If the display has only one Space, add another desktop in Mission Control to test horizontal swipes.
+Space navigation requires an adjacent Space on the touched display. It stops at the first and last Space. With two Spaces, Previous targets the first thumbnail and Next targets the second. With more Spaces, the app prefers the active Accessibility selection, then its last observed switch, then the saved system layout. The system layout can lag behind a manual switch. If the display has only one Space, add another desktop in Mission Control to test horizontal swipes.
 
 ### Scroll settings
 

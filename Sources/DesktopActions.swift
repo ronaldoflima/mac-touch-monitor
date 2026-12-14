@@ -5,6 +5,23 @@ final class DesktopActions {
     var status: (String) -> Void = { _ in }
     private var pending: Task<Void,Never>?
 
+    private var lastSelection: (display:String, ids:[NSNumber], index:Int)?
+    private var spaceChange: NSObjectProtocol?
+    private var spaceGeneration = 0
+
+    init() {
+        spaceChange = NSWorkspace.shared.notificationCenter.addObserver(
+            forName:NSWorkspace.activeSpaceDidChangeNotification,object:nil,queue:.main
+        ) { [weak self] _ in
+            self?.lastSelection = nil
+            self?.spaceGeneration += 1
+        }
+    }
+
+    deinit {
+        if let spaceChange { NSWorkspace.shared.notificationCenter.removeObserver(spaceChange) }
+    }
+
     func cancel() {
         pending?.cancel()
         pending = nil
@@ -36,7 +53,7 @@ final class DesktopActions {
                         self?.status(label + " · Space layout unavailable")
                         return
                     }
-                    guard let index = layout.neighbor(action) else {
+                    guard layout.count > 1 else {
                         self?.status(label + " · No adjacent Space on this display")
                         return
                     }
@@ -45,25 +62,28 @@ final class DesktopActions {
                     if !alreadyOpen {
                         _ = try await NSWorkspace.shared.openApplication(at:launcher,configuration:.init())
                     }
+                    let saved = self?.lastSelection
+                    let previous = saved?.display == target.uuid && saved?.ids == layout.identifiers ? saved?.index : nil
+                    let generation = self?.spaceGeneration
                     for _ in 0..<12 {
                         try await Task.sleep(nanoseconds:80_000_000)
-                        let result = await target.select(index, layout:layout)
-                        if let result {
-                            try Task.checkCancellation()
-                            guard result else {
-                                self?.status(label + " · Could not select Space")
-                                return
-                            }
-                            for _ in 0..<12 {
-                                try await Task.sleep(nanoseconds:100_000_000)
-                                if target.layout?.current == index {
-                                    self?.status(label + " · Space selected")
-                                    return
-                                }
-                            }
-                            self?.status(label + " · Space change not confirmed")
+                        let result = await target.select(action,layout:layout,lastSelection:previous)
+                        guard let result else { continue }
+                        try Task.checkCancellation()
+                        guard result.success else {
+                            self?.status(label + " · Could not select Space")
                             return
                         }
+                        for _ in 0..<12 {
+                            try await Task.sleep(nanoseconds:100_000_000)
+                            if self?.spaceGeneration != generation {
+                                self?.lastSelection = (target.uuid,layout.identifiers,result.index)
+                                self?.status(label + " · Space changed")
+                                return
+                            }
+                        }
+                        self?.status(label + " · No Space change detected")
+                        return
                     }
                     self?.status(label + " · Select a Space in Mission Control")
                 case .off: break
@@ -143,14 +163,21 @@ private struct SpaceTarget {
 
     func isOpen() async -> Bool { displayGroup() != nil }
 
-    func select(_ index: Int, layout expected: SpaceLayout) async -> Bool? {
+    private func selection(_ buttons: [AXUIElement], in list: AXUIElement) -> Int? {
+        if let selected = attribute(list,kAXSelectedChildrenAttribute) as? [AXUIElement], selected.count == 1,
+           let index = buttons.firstIndex(where:{ CFEqual($0,selected[0]) }) { return index }
+        let marked = buttons.indices.filter { attribute(buttons[$0],kAXSelectedAttribute) as? Bool == true }
+        return marked.count == 1 ? marked.first : nil
+    }
+
+    func select(_ action: SwipeAction, layout expected: SpaceLayout, lastSelection: Int?) async -> (index:Int,success:Bool)? {
         guard let display = displayGroup(),
               let spaces = children(display).first(where:{ identifier($0) == "mc.spaces" }),
               let list = children(spaces).first(where:{ identifier($0) == "mc.spaces.list" }) else { return nil }
         let buttons = children(list).filter { attribute($0,kAXRoleAttribute) as? String == kAXButtonRole }
-        guard buttons.count == expected.count, buttons.indices.contains(index) else { return nil }
-        guard let current = layout, current.count == expected.count, current.current == expected.current,
-              !Task.isCancelled else { return false }
-        return AXUIElementPerformAction(buttons[index],kAXPressAction as CFString) == .success
+        guard buttons.count == expected.count, let current = layout, current.identifiers == expected.identifiers,
+              let index = current.neighbor(action,selected:selection(buttons,in:list),lastSelection:lastSelection),
+              !Task.isCancelled else { return nil }
+        return (index,AXUIElementPerformAction(buttons[index],kAXPressAction as CFString) == .success)
     }
 }
