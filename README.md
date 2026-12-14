@@ -50,6 +50,12 @@ To uninstall, disable **Open at login**, quit the app, remove the app bundle, an
 
 Place both fingers before moving to scroll. A change in finger count can end a gesture. Lift all fingers before starting another. Touch and mouse drag share the system pointer.
 
+### Scroll settings
+
+In **Scroll**, set the maximum gain from 1× to 3× (default 2×). Slow gestures stay one-to-one. The gain increases gradually between 300 and 1,600 points per second. The app filters velocity to reduce jitter between reports.
+
+**Keep scrolling after lift-off** is on by default. After a fast swipe, scrolling slows to a stop over at most 850 ms. Touch the screen to stop it without clicking, or swipe with two fingers to change direction. Switching apps, sleeping, or disconnecting stops the timer. For linear scrolling, choose 1× and turn off inertia.
+
 ## Device profiles
 
 Check the device's HID descriptor and actual reports before importing a profile. Choose **Import JSON**, select the target display, and verify the coordinates before enabling touch. Changing profiles disables touch. **Use default profile** restores the J1 profile and its saved calibration.

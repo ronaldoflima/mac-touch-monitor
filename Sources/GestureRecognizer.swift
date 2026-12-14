@@ -21,7 +21,10 @@ struct GestureRecognizer {
     var distance: CGFloat
     var mode = Mode.pending
 
-    init(_ contacts: Contacts) {
+    var motion: ScrollMotion
+
+    init(_ contacts: Contacts, at time: Double, maxGain: Double) {
+        motion = ScrollMotion(at:time, maxGain:maxGain)
         initial = contacts
         last = Self.center(contacts)
         distance = Self.span(contacts)
@@ -38,7 +41,7 @@ struct GestureRecognizer {
         return hypot(pair[0].x-pair[1].x,pair[0].y-pair[1].y)
     }
 
-    mutating func update(_ contacts: Contacts, zoom: Bool, three: Shortcut, four: Shortcut) -> [Action] {
+    mutating func update(_ contacts: Contacts, at time: Double, zoom: Bool, three: Shortcut, four: Shortcut) -> [Action] {
         guard mode != .done, initial.keys == contacts.keys else { return [] }
         let center = Self.center(contacts)
         let dx = center.x-last.x, dy = center.y-last.y
@@ -60,10 +63,7 @@ struct GestureRecognizer {
             return [.zoom(center,delta>0)]
         }
         guard mode == .scroll else { return [] }
-        let x = Int(dx), y = Int(dy)
-        guard x != 0 || y != 0 else { return [] }
-        last.x += CGFloat(x)
-        last.y += CGFloat(y)
-        return [.scroll(center,x,y)]
+        last = center
+        return motion.move(to:center,dx:dx,dy:dy,at:time)
     }
 }

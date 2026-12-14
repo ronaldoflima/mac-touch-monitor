@@ -100,6 +100,15 @@ struct Panel: View {
                     Button("Reset calibration") { prefs.dx = 0; prefs.dy = 0; prefs.angle = 0 }
                 }.padding().tabItem { Text("Calibration") }
                 Form {
+                    Slider(value:$prefs.scrollGain,in:1...3,step:0.25) {
+                        Text("Maximum gain  \(prefs.scrollGain,specifier: "%.2f")×")
+                    }
+                    Toggle("Keep scrolling after lift-off",isOn:$prefs.scrollInertia)
+                        .onChange(of:prefs.scrollInertia) { _ in controller.cancel() }
+                    Text("Slow movements stay precise. Touch the screen to stop scrolling.").font(.caption)
+                    Button("Restore defaults") { prefs.scrollGain = 2; prefs.scrollInertia = true }
+                }.padding().tabItem { Text("Scroll") }
+                Form {
                     Slider(value:$prefs.hold,in:0.35...1.2,step:0.05) { Text("Right-click delay  \(Int((prefs.hold*1000).rounded())) ms") }
                     Toggle("Pinch to zoom with ⌘+ and ⌘− in the active app",isOn:$prefs.zoom)
                     shortcut("Three-finger swipe",$prefs.three)

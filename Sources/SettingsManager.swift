@@ -29,6 +29,8 @@ final class SettingsManager: ObservableObject {
     @AppStorage("zoom") var zoom = false
     @AppStorage("three") var three = Shortcut.none
     @AppStorage("four") var four = Shortcut.none
+    @AppStorage("scrollGain") var scrollGain = 2.0
+    @AppStorage("scrollInertia") var scrollInertia = true
     @AppStorage("hold") var hold = 0.6
     @Published var displays = [Display]()
 

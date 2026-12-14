@@ -139,6 +139,73 @@ func gestureTests() {
     }
 }
 
+func scrollTests() {
+    func pair(_ y: Int, _ x: Int = 0) -> Contacts {
+        [0:CGPoint(x:x,y:y),1:CGPoint(x:x+80,y:y)]
+    }
+    func delta(_ actions: [Action]) -> Int {
+        guard let action = actions.first else { return 0 }
+        guard case let .scroll(_,_,y) = action else { fatalError("unexpected non-scroll action") }
+        return y
+    }
+    func swipe(step: Double, direction: Int = 1, gain: Double = 2, inertia: Bool = true) -> (Int,TouchStateMachine) {
+        var m = TouchStateMachine()
+        m.maxGain = gain
+        m.inertia = inertia
+        _ = m.update(pair(0),at:0)
+        var total = 0
+        for i in 1...12 {
+            total += delta(m.update(pair(i*12*direction),at:Double(i)*step))
+        }
+        return (total,m)
+    }
+    var (slowDistance,slow) = swipe(step:0.06)
+    _ = slow.update([:],at:0.73)
+    check(slowDistance == 144 && !slow.coasting,"precision at 200 points per second")
+    let (fastDistance,fast) = swipe(step:0.008)
+    check(fastDistance > 210 && fastDistance <= 288,"fast gain bounded")
+    check(swipe(step:0.008,direction:-1).0 == -fastDistance,"symmetric acceleration")
+    check(swipe(step:0.008,gain:1).0 == 144,"linear setting")
+    var linear = swipe(step:0.008,inertia:false).1
+    _ = linear.update([:],at:0.105)
+    check(!linear.coasting,"disable momentum")
+    var reversed = fast
+    check(delta(reversed.update(pair(120),at:0.104)) < 0,"immediate reversal")
+    var stopped = fast
+    _ = stopped.update([:],at:0.3)
+    check(!stopped.coasting,"no momentum after pause")
+    var staggered = fast
+    _ = staggered.update([0:CGPoint(x:0,y:144)],at:0.10)
+    check(!staggered.coasting,"one finger still down")
+    _ = staggered.update([:],at:0.105)
+    check(staggered.coasting,"momentum on staggered release")
+    var coast = staggered
+    let first = delta(coast.advanceScroll(at:0.122))
+    let second = delta(coast.advanceScroll(at:0.139))
+    check(first > second && second > 0,"momentum slows down")
+    var total = first+second
+    for i in 3...60 { total += delta(coast.advanceScroll(at:0.105+Double(i)/60)) }
+    check(total > 0 && total <= 481 && !coast.coasting,"bounded momentum")
+    var brake = staggered
+    check(brake.update([0:.zero],at:0.13).isEmpty && !brake.coasting,"touch stops momentum")
+    check(brake.update([:],at:0.14).isEmpty,"braking touch does not click")
+    var repeatSwipe = staggered
+    _ = repeatSwipe.update([0:.zero],at:0.13)
+    _ = repeatSwipe.update(pair(0),at:0.14)
+    check(delta(repeatSwipe.update(pair(-20),at:0.15)) < 0,"consecutive flicks")
+    var interrupted = staggered
+    _ = interrupted.cancel()
+    check(interrupted.advanceScroll(at:0.13).isEmpty && !interrupted.coasting,"disconnect cancels momentum")
+    check(staggered.advanceScroll(at:0.5).isEmpty && !staggered.coasting,"stalled timer cancels")
+    var horizontal = TouchStateMachine()
+    _ = horizontal.update(pair(0),at:0)
+    _ = horizontal.update(pair(0,30),at:0.01)
+    guard case let .scroll(_,x,y) = horizontal.update(pair(0,60),at:0.02).first else { fatalError("horizontal scroll") }
+    check(x > 30 && y == 0,"horizontal gain")
+    print("144 pt: slow \(slowDistance), fast \(fastDistance), momentum \(total)")
+}
+
+scrollTests()
 try profileTests()
 parserTests()
 digitizerReleaseTests()

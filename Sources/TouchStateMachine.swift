@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 struct TouchStateMachine {
-    enum Phase { case idle, pending, dragging, multi, blocked }
+    enum Phase { case idle, pending, dragging, multi, braking, blocked }
     private(set) var phase = Phase.idle
     private var start = CGPoint.zero
     private var last = CGPoint.zero
@@ -12,6 +12,10 @@ struct TouchStateMachine {
     private var tap: (CGPoint, Double)?
     var hold = 0.6
     var interval = 0.5
+    var maxGain = 2.0
+    var inertia = true
+    private var momentum: ScrollMotion?
+    var coasting: Bool { momentum != nil }
     var zoom = false
     var three = Shortcut.none
     var four = Shortcut.none
@@ -19,8 +23,16 @@ struct TouchStateMachine {
     mutating func cancel() -> [Action] {
         let events: [Action] = phase == .dragging ? [.up(last)] : []
         phase = .idle
+        momentum = nil
         multi = nil
         tap = nil
+        return events
+    }
+
+    mutating func advanceScroll(at time: Double) -> [Action] {
+        guard var motion = momentum else { return [] }
+        let events = motion.advance(at:time)
+        momentum = motion.finished(at:time) ? nil : motion
         return events
     }
 
@@ -34,6 +46,9 @@ struct TouchStateMachine {
     mutating func update(_ contacts: Contacts, at time: Double) -> [Action] {
         guard let (id,point) = contacts.first else {
             defer { phase = .idle; multi = nil }
+            if inertia, multi?.mode == .scroll, var motion = multi?.motion, motion.release(at:time) {
+                momentum = motion
+            }
             if phase == .dragging { return [.up(last)] }
             guard phase == .pending else { return [] }
             if time-began >= hold { tap = nil; return [.right(last)] }
@@ -44,21 +59,30 @@ struct TouchStateMachine {
             tap = (last,time)
             return [.tap(last,1)]
         }
-        guard phase != .blocked else { return [] }
+        if coasting {
+            momentum = nil
+            phase = .braking
+        }
+        if phase == .braking && contacts.count == 1 { return [] }
+        if phase == .blocked {
+            if contacts.count != 1 || multi?.initial[id] == nil { multi = nil }
+            return []
+        }
         if contacts.count > 1 || phase == .multi {
             tap = nil
             if phase == .dragging { phase = .blocked; return [.up(last)] }
             if let current = multi {
                 if contacts.count > current.initial.count && current.mode == .pending {
-                    multi = GestureRecognizer(contacts)
+                    multi = GestureRecognizer(contacts,at:time,maxGain:maxGain)
                 } else if contacts.keys != current.initial.keys {
+                    if contacts.count != 1 || current.initial[id] == nil { multi = nil }
                     phase = .blocked
                     return []
                 }
-                return multi?.update(contacts,zoom:zoom,three:three,four:four) ?? []
+                return multi?.update(contacts,at:time,zoom:zoom,three:three,four:four) ?? []
             }
             phase = .multi
-            multi = GestureRecognizer(contacts)
+            multi = GestureRecognizer(contacts,at:time,maxGain:maxGain)
             return []
         }
         if phase == .idle {

@@ -1,6 +1,6 @@
 APP = .build/Mac Touch Monitor.app
 SWIFT = swiftc -swift-version 5 -module-cache-path .build/cache -target $(shell uname -m)-apple-macosx13.0
-CORE = Sources/TouchProfile.swift Sources/HIDReportParser.swift Sources/DisplayMapper.swift Sources/TouchStateMachine.swift Sources/GestureRecognizer.swift
+CORE = Sources/ScrollMotion.swift Sources/TouchProfile.swift Sources/HIDReportParser.swift Sources/DisplayMapper.swift Sources/TouchStateMachine.swift Sources/GestureRecognizer.swift
 .PHONY: app install test
 app:
 	mkdir -p "$(APP)"/Contents/MacOS

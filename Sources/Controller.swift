@@ -9,6 +9,7 @@ final class Controller {
     private let injector = EventInjector()
     private var machine = TouchStateMachine()
     private var timer: Timer?
+    private var scrollTimer: Timer?
     private var permissionTimer: Timer?
     private var blocked = false
     private var touching = false
@@ -90,6 +91,8 @@ final class Controller {
 
     func cancel() {
         timer?.invalidate()
+        scrollTimer?.invalidate()
+        scrollTimer = nil
         injector.send(machine.cancel())
         blocked = touching
     }
@@ -111,12 +114,20 @@ final class Controller {
             guard AXIsProcessTrusted() else { refresh(); return }
             machine.hold = settings.hold
             machine.interval = NSEvent.doubleClickInterval
+            machine.maxGain = settings.scrollGain
+            machine.inertia = settings.scrollInertia
             machine.zoom = settings.zoom
             machine.three = settings.three
             machine.four = settings.four
         }
         let old = machine.phase
         inject(machine.update(points,at:time))
+        if machine.coasting {
+            startMomentum()
+        } else {
+            scrollTimer?.invalidate()
+            scrollTimer = nil
+        }
         if machine.phase != .pending {
             timer?.invalidate()
         } else if old != .pending {
@@ -127,6 +138,26 @@ final class Controller {
             self.timer = timer
             RunLoop.main.add(timer,forMode:.common)
         }
+    }
+
+    private func startMomentum() {
+        guard scrollTimer == nil else { return }
+        let target = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let timer = Timer(timeInterval:1.0/60, repeats:true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            guard self.settings.enabled, self.settings.scrollInertia,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == target else {
+                self.cancel()
+                return
+            }
+            self.inject(self.machine.advanceScroll(at:self.now))
+            if !self.machine.coasting {
+                timer.invalidate()
+                self.scrollTimer = nil
+            }
+        }
+        scrollTimer = timer
+        RunLoop.main.add(timer,forMode:.common)
     }
 
     private func inject(_ actions: [Action]) {
