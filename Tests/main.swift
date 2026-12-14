@@ -1,0 +1,147 @@
+import CoreGraphics
+import Foundation
+
+var checks = 0
+func check(_ expression: Bool,_ name: String) {
+    precondition(expression,name)
+    checks += 1
+}
+
+func report(_ slots: [(Int,Int,Int)]) -> [UInt8] {
+    var data = [UInt8](repeating:0,count:56)
+    data[0] = 4
+    data[55] = UInt8(slots.count)
+    for (i,slot) in slots.enumerated() {
+        let (id,x,y) = slot
+        data[i*5+1] = UInt8(id)
+        data[i*5+2] = UInt8(x & 255)
+        data[i*5+3] = UInt8(x >> 8)
+        data[i*5+4] = UInt8(y & 255)
+        data[i*5+5] = UInt8(y >> 8)
+    }
+    return data
+}
+
+func profileTests() throws {
+    let json = """
+    {"name":"Example","vendorID":4660,"productID":2,"product":"Touchscreen",
+     "maxX":4096,"maxY":2048,"reportID":9,"reportSize":14,"slots":2,"layout":"separate"}
+    """
+    let profile = try TouchProfile.load(Data(json.utf8))
+    let parser = HIDReportParser(profile:profile)
+    let packet: [UInt8] = [9,1,47,0,8,0,4,1,81,0,16,0,8,2]
+    check(parser.parse(packet) == [47:CGPoint(x:2048,y:1024),81:CGPoint(x:4096,y:2048)],"separate contact fields")
+    check(parser.parse([5,1,0,0,0,0,0]) == nil,"optional mouse disabled")
+    check(parser.parse(report([(64,100,100)])) == nil,"does not accept other profile")
+    check(!profile.matchesDisplay(vendor:2533,model:10101),"manual display selection")
+    check(profile.matching["PrimaryUsage"] as? Int == 4 && profile.matching["VendorID"] as? Int == 4660,"USB touchscreen match")
+    let mapper = DisplayMapper(bounds:CGRect(x:-800,y:0,width:800,height:600),rotation:0,profile:profile)
+    check(mapper.map(CGPoint(x:2048,y:1024)) == CGPoint(x:-400,y:300),"profile-specific scale")
+    var selector = ReportSelector(profile:profile)
+    check(selector.accepts(9,contacts:parser.parse(packet)) && selector.digitizer,"custom digitizer ID")
+    for (field,value) in [("maxX",0),("reportSize",13),("reportSize",4097),("mouseID",9),("slots",33),("reportID",0)] {
+        var object = try JSONSerialization.jsonObject(with:Data(json.utf8)) as! [String:Any]
+        object[field] = value
+        let data = try JSONSerialization.data(withJSONObject:object)
+        check((try? TouchProfile.load(data)) == nil,"invalid profile field "+field)
+    }
+    let saved = try TouchProfile.load(JSONEncoder().encode(TouchProfile.j1))
+    check(saved == .j1,"built-in profile roundtrip")
+}
+
+func parserTests() {
+    let parser = HIDReportParser()
+    var data = report([(64,2880,1620),(3,800,800),(127,0,1)])
+    check(parser.parse(data) == [0:CGPoint(x:2880,y:1620),63:CGPoint(x:0,y:1)],"little endian, tip off, id")
+    check(parser.parse(report([])) == [:],"empty")
+    check(parser.parse(report([(1,200,20)])) == [:],"up")
+    check(parser.parse(report((0..<10).map { ($0+64,$0,0) }))?.count == 10,"ten")
+    check(parser.parse(Array(data.dropLast())) == nil,"short")
+    check(parser.parse(report([(64,2881,0)])) == nil,"range")
+    check(parser.parse(report([(64,1,1),(64,2,2)])) == nil,"duplicate")
+    data[55] = 11
+    check(parser.parse(data) == nil,"count")
+    data[55] = 1
+    data[0] = 5
+    check(parser.parse(data) == nil,"invalid mouse size")
+    let mouse: [UInt8] = [5,1,0xe7,6,0x27,3,0]
+    check(parser.parse(mouse) == [0:CGPoint(x:1767,y:807)],"absolute mouse")
+    check(parser.parse([5,0,0,0,0,0,0]) == [:],"mouse release")
+    check(parser.parse([5,1,255,255,0,0,0]) == nil,"mouse range")
+    var selector = ReportSelector()
+    check(selector.accepts(5,contacts:parser.parse(mouse)),"mouse fallback")
+    check(selector.accepts(4,contacts:parser.parse(report([(64,1,1)]))),"touch preference")
+    check(!selector.accepts(5,contacts:[:]),"ignore mouse after digitizer")
+}
+
+func digitizerReleaseTests() {
+    let parser = HIDReportParser()
+    let padding = [UInt8](repeating:0,count:40)
+    let pair: [UInt8] = [4,64,66,5,97,3,65,27,6,113,3] + padding + [33,6,0,0,2]
+    let partial: [UInt8] = [4,0,83,5,248,1,65,34,6,246,1] + padding + [90,6,0,0,2]
+    let release: [UInt8] = [4,1,34,6,246,1,0,0,0,0,0] + padding + [91,6,0,0,1]
+    check(parser.parse(pair) == [0:CGPoint(x:1346,y:865),1:CGPoint(x:1563,y:881)],"two hardware contacts")
+    check(parser.parse(partial) == [1:CGPoint(x:1570,y:502)],"first slot lifted")
+    check(parser.parse(release) == [:],"lifted contact moved to first slot")
+    var machine = TouchStateMachine()
+    for (index,bytes) in [pair,partial,release].enumerated() {
+        check(machine.update(parser.parse(bytes)!,at:Double(index)/10).isEmpty,"no click on staggered release")
+    }
+}
+
+func mappingTests() {
+    let rect = CGRect(x:0,y:1080,width:1920,height:1080)
+    var map = DisplayMapper(bounds:rect,rotation:0)
+    check(map.map(CGPoint(x:1440,y:810)) == CGPoint(x:960,y:1620),"logical center")
+    check(map.map(CGPoint(x:2880,y:1620)) == CGPoint(x:1919,y:2159),"last point")
+    map.offset = CGPoint(x:-100,y:4)
+    check(map.map(.zero) == CGPoint(x:0,y:1084),"calibration clamp")
+    let rotated = CGRect(x:-1080,y:-200,width:1080,height:1920)
+    for (angle,corner) in [(0,CGPoint(x:-1080,y:-200)),(90,CGPoint(x:-1,y:-200)),(180,CGPoint(x:-1,y:1719)),(270,CGPoint(x:-1080,y:1719))] {
+        check(DisplayMapper(bounds:rotated,rotation:angle).map(.zero) == corner,"rotation \(angle)")
+    }
+}
+
+func gestureTests() {
+    var m = TouchStateMachine()
+    let p = CGPoint(x:10,y:10), q = CGPoint(x:50,y:10)
+    let one = [1:p], two = [1:p,2:q]
+    check(m.update(one,at:0) == [.move(p)],"place before click")
+    check(m.update([:],at:0.1) == [.tap(p,1)],"tap")
+    check(m.update([:],at:0.12).isEmpty,"duplicate up")
+    _ = m.update(one,at:0.18)
+    check(m.update([:],at:0.24) == [.tap(p,2)],"double")
+    _ = m.update(one,at:1)
+    check(m.tick(1.7) == [.right(p)],"hold")
+    check(m.update([:],at:2).isEmpty,"no extra tap")
+    _ = m.update(one,at:3)
+    check(m.update([1:q],at:3.2) == [.down(p),.drag(q)],"drag")
+    check(m.cancel() == [.up(q)],"release on disconnect")
+    check(m.cancel().isEmpty,"no duplicate release")
+    _ = m.update(one,at:4)
+    _ = m.update(two,at:4.1)
+    let shifted = two.mapValues { CGPoint(x:$0.x+9,y:$0.y-12) }
+    check(m.update(shifted,at:4.2) == [.scroll(CGPoint(x:39,y:-2),9,-12)],"pan diagonally")
+    check(m.update(one,at:4.3).isEmpty && m.update([:],at:4.4).isEmpty,"no tap after scroll")
+    m.zoom = true
+    _ = m.update(two,at:5)
+    check(m.update([2:CGPoint(x:70,y:10),1:CGPoint(x:-10,y:10)],at:5.1) == [.zoom(CGPoint(x:30,y:10),true)],"pinch")
+    _ = m.update([:],at:5.2)
+    m.three = .overview
+    m.four = .next
+    for count in [3,4,5] {
+        let fingers = Dictionary(uniqueKeysWithValues:(0..<count).map{($0,p)})
+        let swipe = fingers.mapValues { CGPoint(x:$0.x+100,y:$0.y) }
+        _ = m.update(fingers,at:6)
+        check(m.update(swipe,at:6.1) == [.shortcut(count==3 ? .overview:.next)],"swipe \(count)")
+        check(m.update(fingers,at:6.2).isEmpty,"once per swipe")
+        _ = m.update([:],at:6.3)
+    }
+}
+
+try profileTests()
+parserTests()
+digitizerReleaseTests()
+mappingTests()
+gestureTests()
+print("\(checks) checks passed")
