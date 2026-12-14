@@ -49,7 +49,19 @@ final class DesktopActions {
                         try await Task.sleep(nanoseconds:80_000_000)
                         let result = await target.select(index, layout:layout)
                         if let result {
-                            if !Task.isCancelled { self?.status(label + " · " + result) }
+                            try Task.checkCancellation()
+                            guard result else {
+                                self?.status(label + " · Could not select Space")
+                                return
+                            }
+                            for _ in 0..<12 {
+                                try await Task.sleep(nanoseconds:100_000_000)
+                                if target.layout?.current == index {
+                                    self?.status(label + " · Space selected")
+                                    return
+                                }
+                            }
+                            self?.status(label + " · Space change not confirmed")
                             return
                         }
                     }
@@ -106,17 +118,21 @@ private struct SpaceTarget {
         attribute(element,kAXIdentifierAttribute) as? String
     }
 
-    private func missionControl() -> AXUIElement? {
+    private func displayGroup() -> AXUIElement? {
         for pid in owners {
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app,0.15)
-            if let group = children(app).first(where:{ identifier($0) == "mc" }) { return group }
+            let root = children(app)
+            let nested = root.filter { identifier($0) == "mc" }.flatMap(children)
+            if let display = (root + nested).first(where:{ identifier($0) == "mc.display" && matches($0) }) {
+                return display
+            }
         }
         return nil
     }
 
     private func matches(_ group: AXUIElement) -> Bool {
-        if let id = attribute(group,"AXDisplayID") as? UInt32 { return id == displayID }
+        if let id = attribute(group,"AXDisplayID") as? UInt32, id != 0 { return id == displayID }
         guard let position = attribute(group,kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
               let size = attribute(group,kAXSizeAttribute), CFGetTypeID(size) == AXValueGetTypeID() else { return false }
         var frame = CGRect.zero
@@ -125,18 +141,16 @@ private struct SpaceTarget {
         return frame.equalTo(bounds)
     }
 
-    func isOpen() async -> Bool { missionControl() != nil }
+    func isOpen() async -> Bool { displayGroup() != nil }
 
-    func select(_ index: Int, layout expected: SpaceLayout) async -> String? {
-        guard let mc = missionControl(),
-              let display = children(mc).first(where:{ identifier($0) == "mc.display" && matches($0) }),
+    func select(_ index: Int, layout expected: SpaceLayout) async -> Bool? {
+        guard let display = displayGroup(),
               let spaces = children(display).first(where:{ identifier($0) == "mc.spaces" }),
               let list = children(spaces).first(where:{ identifier($0) == "mc.spaces.list" }) else { return nil }
         let buttons = children(list).filter { attribute($0,kAXRoleAttribute) as? String == kAXButtonRole }
         guard buttons.count == expected.count, buttons.indices.contains(index) else { return nil }
         guard let current = layout, current.count == expected.count, current.current == expected.current,
-              !Task.isCancelled else { return "Space layout changed" }
+              !Task.isCancelled else { return false }
         return AXUIElementPerformAction(buttons[index],kAXPressAction as CFString) == .success
-            ? "Space selected" : "Could not select Space"
     }
 }
