@@ -27,8 +27,9 @@ final class SettingsManager: ObservableObject {
     @AppStorage("angle") var angle = 0
     @AppStorage("enabled") var enabled = false
     @AppStorage("zoom") var zoom = false
-    @AppStorage("three") var three = Shortcut.none
-    @AppStorage("four") var four = Shortcut.none
+    @Published var swipes: SwipeBindings {
+        didSet { swipes.save(to:.standard) }
+    }
     @AppStorage("scrollGain") var scrollGain = 2.0
     @AppStorage("scrollInertia") var scrollInertia = true
     @AppStorage("hold") var hold = 0.6
@@ -47,14 +48,15 @@ final class SettingsManager: ObservableObject {
             }
             defaults.set(true,forKey:"migrationComplete")
         }
-        let legacyShortcuts: [String:Shortcut] = [
-            "Desativado": .none, "Próximo espaço": .next, "Espaço anterior": .previous
+        let legacyShortcuts: [String:SwipeAction] = [
+            "Desativado": .off, "Próximo espaço": .next, "Espaço anterior": .previous
         ]
         for key in ["three","four"] {
             if let oldValue = defaults.string(forKey:key), let shortcut = legacyShortcuts[oldValue] {
                 defaults.set(shortcut.rawValue,forKey:key)
             }
         }
+        swipes = SwipeBindings(defaults:defaults)
         if let data = defaults.data(forKey:"profile") {
             if let saved = try? TouchProfile.load(data) { profile = saved }
             else { enabled = false; screen = "" }

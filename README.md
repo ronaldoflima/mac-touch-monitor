@@ -22,7 +22,7 @@ Use `make app` to build without installing. The build targets the local CPU arch
 
 ## Set up touch input
 
-1. Click the display icon in the menu bar. Open **Input Monitoring** and **Accessibility** and allow Mac Touch Monitor in each panel. Input Monitoring enables USB input capture. Accessibility allows the app to send pointer and keyboard events.
+1. Click the display icon in the menu bar. Open **Input Monitoring** and **Accessibility** and allow Mac Touch Monitor in each panel. Input Monitoring enables USB input capture. Accessibility allows the app to send pointer and zoom events and select Spaces in Mission Control.
 2. If the app is missing from a permissions list, click **Show in Finder** and drag the app into that list. Click **Reconnect**. If permissions still appear inactive, quit and reopen the same installed copy.
 3. Check **Target display**. The J1 profile can match the display by vendor and model. You can also select it by resolution, scale, and desktop origin. The app remembers the display UUID.
 4. Leave **Enable touch** off until the panel shows **Touchscreen connected · Exclusive HID**. Touch the center and corners and check the coordinates. Use **Calibration** to adjust rotation and offsets in points.
@@ -46,9 +46,26 @@ To uninstall, disable **Open at login**, quit the app, remove the app bundle, an
 | Press and hold | Right-click after 600 ms by default. Adjust the delay in **Gestures**. |
 | Two-finger slide | Scroll vertically or horizontally based on the movement of the two fingers' midpoint. |
 | Pinch, optional | Send zoom shortcuts to the active app. Support depends on its keyboard shortcuts and your keyboard layout. This does not generate native magnification events. |
-| Three-finger or four-or-more-finger swipe | After 65 points in any direction, trigger a configured shortcut once. Choose Mission Control, Next Space, Previous Space, or Off for each group. |
+| Three-finger or four-or-more-finger swipe | Move the fingers together along one axis for at least 65 points to trigger one action. Configure each direction in **Swipes**. |
 
 Place both fingers before moving to scroll. A change in finger count can end a gesture. Lift all fingers before starting another. Touch and mouse drag share the system pointer.
+
+### Directional swipes
+
+Place three or four fingers on the display before moving them. Swipe straight up, down, left, or right and lift all fingers before the next gesture. The leading axis must cover at least 65 points and exceed the other axis by at least 25%. The panel shows the most recent direction and action.
+
+| Direction | Three fingers | Four or more fingers |
+| --- | --- | --- |
+| Up | Mission Control | Show Desktop |
+| Down | App Exposé | App Exposé |
+| Left | Next Space | Next Space |
+| Right | Previous Space | Previous Space |
+
+Use **Swipes** to reassign each cell, choose **Off**, or restore these defaults. On upgrade, an explicitly disabled finger group stays disabled. A previous Mission Control binding maps to Up, Next Space to Left, and Previous Space to Right. The original preference keys remain available for rollback.
+
+Directional swipes do not send keyboard shortcuts or change system bindings. The app opens the macOS Mission Control application through NSWorkspace. App Exposé and Show Desktop rely on its undocumented launch arguments. For Space navigation, the app reads the display layout from the system Spaces preferences and presses the adjacent thumbnail through Accessibility. Mission Control may appear briefly. These system details can change across macOS versions. If the app cannot identify the target, check the panel and select the Space manually.
+
+Space navigation requires an adjacent Space on the touched display. It stops at the first and last Space. If the display has only one Space, add another desktop in Mission Control to test horizontal swipes.
 
 ### Scroll settings
 

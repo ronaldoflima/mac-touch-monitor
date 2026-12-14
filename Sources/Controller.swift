@@ -7,6 +7,7 @@ final class Controller {
     private var selector = ReportSelector()
     private var parser = HIDReportParser()
     private let injector = EventInjector()
+    private let desktop = DesktopActions()
     private var machine = TouchStateMachine()
     private var timer: Timer?
     private var scrollTimer: Timer?
@@ -16,6 +17,10 @@ final class Controller {
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
     init() {
+        desktop.status = { [weak self] message in
+            self?.diagnostics.swipeStatus = message
+            self?.diagnostics.log(message)
+        }
         hid.feature = diagnostics.log
         hid.changed = { [weak self] value in
             guard let self else { return }
@@ -93,6 +98,7 @@ final class Controller {
         timer?.invalidate()
         scrollTimer?.invalidate()
         scrollTimer = nil
+        desktop.cancel()
         injector.send(machine.cancel())
         blocked = touching
     }
@@ -117,8 +123,6 @@ final class Controller {
             machine.maxGain = settings.scrollGain
             machine.inertia = settings.scrollInertia
             machine.zoom = settings.zoom
-            machine.three = settings.three
-            machine.four = settings.four
         }
         let old = machine.phase
         inject(machine.update(points,at:time))
@@ -162,6 +166,11 @@ final class Controller {
 
     private func inject(_ actions: [Action]) {
         if !actions.isEmpty { diagnostics.log(String(describing:actions)) }
-        injector.send(actions)
+        if case let .swipe(count,direction,point) = actions.first {
+            let action = settings.swipes[count,direction]
+            desktop.perform(action, at:point, label:"\(count) fingers · \(direction.rawValue) · \(action.rawValue)")
+        } else {
+            injector.send(actions)
+        }
     }
 }

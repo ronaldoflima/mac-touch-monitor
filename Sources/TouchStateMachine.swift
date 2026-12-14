@@ -17,8 +17,6 @@ struct TouchStateMachine {
     private var momentum: ScrollMotion?
     var coasting: Bool { momentum != nil }
     var zoom = false
-    var three = Shortcut.none
-    var four = Shortcut.none
 
     mutating func cancel() -> [Action] {
         let events: [Action] = phase == .dragging ? [.up(last)] : []
@@ -72,14 +70,16 @@ struct TouchStateMachine {
             tap = nil
             if phase == .dragging { phase = .blocked; return [.up(last)] }
             if let current = multi {
-                if contacts.count > current.initial.count && current.mode == .pending {
+                let joining = current.mode == .scroll && time - current.began <= 0.1
+                if contacts.count > current.initial.count && (current.mode == .pending || joining)
+                    && current.initial.keys.allSatisfy({ contacts[$0] != nil }) {
                     multi = GestureRecognizer(contacts,at:time,maxGain:maxGain)
                 } else if contacts.keys != current.initial.keys {
                     if contacts.count != 1 || current.initial[id] == nil { multi = nil }
                     phase = .blocked
                     return []
                 }
-                return multi?.update(contacts,at:time,zoom:zoom,three:three,four:four) ?? []
+                return multi?.update(contacts,at:time,zoom:zoom) ?? []
             }
             phase = .multi
             multi = GestureRecognizer(contacts,at:time,maxGain:maxGain)

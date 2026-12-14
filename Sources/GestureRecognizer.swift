@@ -1,17 +1,10 @@
 import CoreGraphics
 import Foundation
 
-enum Shortcut: String, CaseIterable {
-    case none = "Off"
-    case overview = "Mission Control"
-    case next = "Next Space"
-    case previous = "Previous Space"
-}
-
 enum Action: Equatable {
     case move(CGPoint), tap(CGPoint,Int), right(CGPoint)
     case down(CGPoint), drag(CGPoint), up(CGPoint)
-    case scroll(CGPoint,Int,Int), zoom(CGPoint,Bool), shortcut(Shortcut)
+    case scroll(CGPoint,Int,Int), zoom(CGPoint,Bool), swipe(Int,SwipeDirection,CGPoint)
 }
 
 struct GestureRecognizer {
@@ -21,9 +14,11 @@ struct GestureRecognizer {
     var distance: CGFloat
     var mode = Mode.pending
 
+    let began: Double
     var motion: ScrollMotion
 
     init(_ contacts: Contacts, at time: Double, maxGain: Double) {
+        began = time
         motion = ScrollMotion(at:time, maxGain:maxGain)
         initial = contacts
         last = Self.center(contacts)
@@ -41,16 +36,15 @@ struct GestureRecognizer {
         return hypot(pair[0].x-pair[1].x,pair[0].y-pair[1].y)
     }
 
-    mutating func update(_ contacts: Contacts, at time: Double, zoom: Bool, three: Shortcut, four: Shortcut) -> [Action] {
+    mutating func update(_ contacts: Contacts, at time: Double, zoom: Bool) -> [Action] {
         guard mode != .done, initial.keys == contacts.keys else { return [] }
         let center = Self.center(contacts)
         let dx = center.x-last.x, dy = center.y-last.y
         let travel = hypot(dx,dy)
         if contacts.count >= 3 {
-            guard travel >= 65 else { return [] }
+            guard let direction = SwipeDirection(dx:dx,dy:dy) else { return [] }
             mode = .done
-            let command = contacts.count == 3 ? three : four
-            return command == .none ? [] : [.shortcut(command)]
+            return [.swipe(min(contacts.count,4),direction,center)]
         }
         let span = Self.span(contacts)
         let delta = span-distance

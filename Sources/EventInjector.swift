@@ -37,13 +37,7 @@ final class EventInjector {
             case .zoom(let p,let increase):
                 mouse(.mouseMoved,p,0)
                 key(increase ? 24 : 27,.maskCommand)
-            case .shortcut(let command):
-                switch command {
-                case .overview: key(126,.maskControl)
-                case .previous: key(123,.maskControl)
-                case .next: key(124,.maskControl)
-                case .none: break
-                }
+            case .swipe: break
             }
         }
     }

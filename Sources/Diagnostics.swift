@@ -4,6 +4,7 @@ import ServiceManagement
 final class Diagnostics: ObservableObject {
     @Published var standby = false
     @Published var status = "Starting"
+    @Published var swipeStatus = ""
     @Published var sample = "Waiting for touch"
     @Published var listen = false
     @Published var access = false

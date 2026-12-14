@@ -127,16 +127,66 @@ func gestureTests() {
     _ = m.update(two,at:5)
     check(m.update([2:CGPoint(x:70,y:10),1:CGPoint(x:-10,y:10)],at:5.1) == [.zoom(CGPoint(x:30,y:10),true)],"pinch")
     _ = m.update([:],at:5.2)
-    m.three = .overview
-    m.four = .next
-    for count in [3,4,5] {
-        let fingers = Dictionary(uniqueKeysWithValues:(0..<count).map{($0,p)})
-        let swipe = fingers.mapValues { CGPoint(x:$0.x+100,y:$0.y) }
-        _ = m.update(fingers,at:6)
-        check(m.update(swipe,at:6.1) == [.shortcut(count==3 ? .overview:.next)],"swipe \(count)")
-        check(m.update(fingers,at:6.2).isEmpty,"once per swipe")
-        _ = m.update([:],at:6.3)
+}
+
+func swipeTests() {
+    func fingers(_ count: Int, x: Int = 0, y: Int = 0) -> Contacts {
+        Dictionary(uniqueKeysWithValues:(0..<count).map { ($0,CGPoint(x:x + 30 * $0,y:y)) })
     }
+    for count in [3,4,5] {
+        for (dx,dy,direction) in [(0,-90,SwipeDirection.up),(0,90,.down),(-90,0,.left),(90,0,.right)] {
+            var machine = TouchStateMachine()
+            let start = fingers(count)
+            let end = fingers(count,x:dx,y:dy)
+            _ = machine.update(start,at:0)
+            check(machine.update(fingers(count,x:dx/2,y:dy/2),at:0.1).isEmpty,"below swipe threshold")
+            check(machine.update(end,at:0.2) == [.swipe(min(count,4),direction,GestureRecognizer.center(end))],"direction and finger group")
+            check(machine.update(start,at:0.3).isEmpty,"once per swipe")
+            check(machine.update(fingers(2),at:0.4).isEmpty && machine.update([:],at:0.5).isEmpty && !machine.coasting,"release without tap or momentum")
+        }
+    }
+    check(SwipeDirection(dx:80,dy:80) == nil,"ambiguous diagonal")
+    check(SwipeDirection(dx:65,dy:10) == .right,"dominant axis")
+    var m = TouchStateMachine()
+    _ = m.update(fingers(2),at:0)
+    _ = m.update(fingers(2,x:8),at:0.02)
+    _ = m.update(fingers(3,x:9),at:0.04)
+    _ = m.update(fingers(4,x:11),at:0.06)
+    let last = fingers(4,x:11,y:-80)
+    check(m.update(last,at:0.14) == [.swipe(4,.up,GestureRecognizer.center(last))],"staggered finger arrival")
+    _ = m.cancel()
+    _ = m.update(fingers(3),at:1)
+    check(m.update([1:.zero,2:.zero,3:CGPoint(x:900,y:0)],at:1.1).isEmpty,"ignore changed IDs")
+    check(m.update([:],at:1.2).isEmpty,"no release click after ID change")
+
+    let suite = "SwipeTests." + UUID().uuidString
+    let store = UserDefaults(suiteName:suite)!
+    defer { store.removePersistentDomain(forName:suite) }
+    store.set("Mission Control",forKey:"three")
+    store.set("Next Space",forKey:"four")
+    var bindings = SwipeBindings(defaults:store)
+    check(bindings[3,.up] == .overview && bindings[3,.down] == .windows,"three-finger defaults")
+    check(bindings[4,.up] == .desktop && bindings[4,.left] == .next && bindings[4,.right] == .previous,"four-finger defaults")
+    bindings[3,.down] = .off
+    bindings[4,.up] = .windows
+    bindings.save(to:store)
+    let restored = SwipeBindings(defaults:store)
+    check(restored[3,.down] == .off && restored[4,.up] == .windows && restored[3,.up] == .overview,"independent persisted bindings")
+    store.removeObject(forKey:SwipeBindings.key)
+    store.set("Off",forKey:"three")
+    store.set("Mission Control",forKey:"four")
+    let legacy = SwipeBindings(defaults:store)
+    check(SwipeDirection.allCases.allSatisfy { legacy[3,$0] == .off } && legacy[4,.up] == .overview,"migrate previous settings")
+    let monitors: [[String:Any]] = [
+        ["Display Identifier":"Main","Current Space":["ManagedSpaceID":1],"Spaces":[["ManagedSpaceID":1]]],
+        ["Display Identifier":"external","Collapsed Space":1],
+        ["Display Identifier":"external","Current Space":["ManagedSpaceID":22],"Spaces":[["ManagedSpaceID":11],["ManagedSpaceID":22],["ManagedSpaceID":33]]]
+    ]
+    let layout = SpaceLayout(monitors:monitors,display:"EXTERNAL",isMain:false)
+    check(layout?.neighbor(.previous) == 0 && layout?.neighbor(.next) == 2,"target display spaces")
+    let single = SpaceLayout(monitors:monitors,display:"primary",isMain:true)
+    check(single?.count == 1 && single?.neighbor(.next) == nil && single?.neighbor(.previous) == nil,"no adjacent space")
+    check(SpaceLayout(monitors:monitors,display:"missing",isMain:false) == nil,"never default to another display")
 }
 
 func scrollTests() {
@@ -236,4 +286,5 @@ parserTests()
 digitizerReleaseTests()
 mappingTests()
 gestureTests()
+swipeTests()
 print("\(checks) checks passed")

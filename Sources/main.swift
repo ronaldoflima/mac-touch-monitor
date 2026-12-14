@@ -34,10 +34,13 @@ struct Panel: View {
         }
     }
 
-    func shortcut(_ title: String,_ value: Binding<Shortcut>) -> some View {
-        Picker(title,selection:value) {
-            ForEach(Shortcut.allCases,id:\.self) { Text($0.rawValue).tag($0) }
-        }
+    func swipePicker(_ count: Int, _ direction: SwipeDirection) -> some View {
+        Picker("\(count) fingers \(direction.rawValue)",selection:Binding(
+            get: { prefs.swipes[count,direction] },
+            set: { prefs.swipes[count,direction] = $0 }
+        )) {
+            ForEach(SwipeAction.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+        }.labelsHidden().frame(maxWidth:.infinity)
     }
 
     var body: some View {
@@ -111,10 +114,32 @@ struct Panel: View {
                 Form {
                     Slider(value:$prefs.hold,in:0.35...1.2,step:0.05) { Text("Right-click delay  \(Int((prefs.hold*1000).rounded())) ms") }
                     Toggle("Pinch to zoom with ⌘+ and ⌘− in the active app",isOn:$prefs.zoom)
-                    shortcut("Three-finger swipe",$prefs.three)
-                    shortcut("Swipe with four or more fingers",$prefs.four)
                 }.padding().tabItem { Text("Gestures") }
-            }.frame(height:200)
+                VStack(spacing:8) {
+                    Grid(alignment:.leading,horizontalSpacing:12,verticalSpacing:5) {
+                        GridRow {
+                            Text("Swipe")
+                            Text("3 fingers")
+                            Text("4+ fingers")
+                        }.font(.headline)
+                        ForEach(SwipeDirection.allCases,id:\.self) { direction in
+                            GridRow {
+                                Text(direction.rawValue)
+                                swipePicker(3,direction)
+                                swipePicker(4,direction)
+                            }
+                        }
+                    }
+                    HStack {
+                        Text("Move 65 points along one axis.").font(.caption)
+                        Spacer()
+                        Button("Restore defaults") { prefs.swipes.reset() }
+                    }
+                }.padding(12).tabItem { Text("Swipes") }
+            }.frame(height:232)
+            if !info.swipeStatus.isEmpty {
+                Text(info.swipeStatus).font(.caption).foregroundStyle(.secondary)
+            }
             HStack {
                 Toggle("Open at login",isOn:Binding(get:{ info.login },set:info.setLogin))
                 Spacer()
