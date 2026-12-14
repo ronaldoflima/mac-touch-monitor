@@ -7,7 +7,9 @@ struct ScrollMotion {
     private var velocity = CGPoint.zero
     private var remainder = CGPoint.zero
     private var anchor = CGPoint.zero
-    private var released: Double?
+    private var endTime: Double?
+    private var decayTime = 0.0
+    private static let stopSpeed = 24.0
     private let maxGain: Double
 
     init(at time: Double, maxGain: Double) {
@@ -52,18 +54,24 @@ struct ScrollMotion {
 
     mutating func release(at time: Double) -> Bool {
         guard let lastMovement, time >= lastTime, time - lastMovement < 0.075, speed >= 500 else { return false }
-        let scale = min(3200 / speed, gain * 0.8) * exp(-(time - lastTime) / 0.085)
+        let freshness = exp(-(time - lastTime) / 0.085)
+        let releaseSpeed = speed * freshness
+        let scale = min(3200 / speed, gain * 0.8) * freshness
         velocity.x *= scale
         velocity.y *= scale
+        guard speed >= 300 else { return false }
+        let fraction = 1 - exp(-max(0, releaseSpeed - 500) / 1600)
+        let duration = 0.46 + 2.74 * fraction
+        decayTime = duration / log(speed / Self.stopSpeed)
         lastTime = time
-        released = time
-        return speed >= 300
+        endTime = time + duration
+        return true
     }
 
     mutating func advance(at time: Double) -> [Action] {
         guard time > lastTime, !finished(at:time) else { return [] }
-        let decay = exp(-(time - lastTime) / 0.15)
-        let distance = (1 - decay) * 0.15
+        let decay = exp(-(time - lastTime) / decayTime)
+        let distance = (1 - decay) * decayTime
         lastTime = time
         let dx = velocity.x * distance, dy = velocity.y * distance
         velocity.x *= decay
@@ -72,7 +80,7 @@ struct ScrollMotion {
     }
 
     func finished(at time: Double) -> Bool {
-        guard let released else { return true }
-        return time - lastTime >= 0.1 || time - released >= 0.85 || speed < 24
+        guard let endTime else { return true }
+        return time - lastTime >= 0.1 || time >= endTime
     }
 }

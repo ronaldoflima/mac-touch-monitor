@@ -184,8 +184,33 @@ func scrollTests() {
     let second = delta(coast.advanceScroll(at:0.139))
     check(first > second && second > 0,"momentum slows down")
     var total = first+second
-    for i in 3...60 { total += delta(coast.advanceScroll(at:0.105+Double(i)/60)) }
-    check(total > 0 && total <= 481 && !coast.coasting,"bounded momentum")
+    for i in 3...200 { total += delta(coast.advanceScroll(at:0.105+Double(i)/60)) }
+    check(total > 481 && total < 2200 && !coast.coasting,"bounded momentum")
+    func coastDuration(_ speed: Double, fps: Int = 60) -> Double {
+        var motion = ScrollMotion(at:0, maxGain:2)
+        for i in 1...18 {
+            _ = motion.move(to:.zero,dx:0,dy:speed/120,at:Double(i)/120)
+        }
+        let start = 0.158
+        guard motion.release(at:start) else { return 0 }
+        var lastEvent = 0.0
+        for tick in 1...(4*fps) {
+            let elapsed = Double(tick)/Double(fps)
+            let events = motion.advance(at:start+elapsed)
+            if delta(events) != 0 { lastEvent = elapsed }
+            if motion.finished(at:start+elapsed) { return lastEvent }
+        }
+        fatalError("momentum did not stop")
+    }
+    let durations = [600.0,1000,1500,2000,3000,4000,6000].map { coastDuration($0) }
+    check(zip(durations,durations.dropFirst()).allSatisfy { $0 < $1 },"faster releases coast longer even above the velocity cap")
+    check(durations[0] < 0.7 && durations[4] > 2 && durations[6] <= 3.2,"short gentle glide and sustained fast glide")
+    check(abs(coastDuration(-3000)-durations[4]) < 0.04,"both directions coast equally")
+    check(abs(coastDuration(3000,fps:120)-durations[4]) < 0.05,"duration independent of timer frequency")
+    var longGlide = staggered
+    for i in 1...60 { _ = longGlide.advanceScroll(at:0.105+Double(i)/60) }
+    check(longGlide.coasting,"fast swipe exceeds one second")
+    check(longGlide.update([0:.zero],at:1.11).isEmpty && !longGlide.coasting,"brake during extended glide")
     var brake = staggered
     check(brake.update([0:.zero],at:0.13).isEmpty && !brake.coasting,"touch stops momentum")
     check(brake.update([:],at:0.14).isEmpty,"braking touch does not click")

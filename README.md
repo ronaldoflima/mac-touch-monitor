@@ -52,9 +52,9 @@ Place both fingers before moving to scroll. A change in finger count can end a g
 
 ### Scroll settings
 
-In **Scroll**, set the maximum gain from 1× to 3× (default 2×). Slow gestures stay one-to-one. The gain increases gradually between 300 and 1,600 points per second. The app filters velocity to reduce jitter between reports.
+In the **Scroll** tab, set the maximum gain between 1× and 3× (default 2×). Slow swipes stay at 1×. Gain increases gradually from 300 to 1600 points per second. The app smooths velocity estimates to reduce jitter between reports.
 
-**Keep scrolling after lift-off** is on by default. After a fast swipe, scrolling slows to a stop over at most 850 ms. Touch the screen to stop it without clicking, or swipe with two fingers to change direction. Switching apps, sleeping, or disconnecting stops the timer. For linear scrolling, choose 1× and turn off inertia.
+**Keep scrolling after lift-off** is enabled by default. The faster your fingers are moving across the screen when you release them, the longer the page keeps scrolling, up to 3.2 seconds. Slow movements and pauses before release produce no glide. Tap to stop without clicking, or swipe again to change direction. To restore linear scrolling, select 1× and disable momentum. The timer runs only during a glide and stops on app changes, sleep or disconnection.
 
 ## Device profiles
 
